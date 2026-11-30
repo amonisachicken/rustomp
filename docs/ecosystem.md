@@ -31,7 +31,7 @@
 
 另有独立仓（不在本图数据流上）：
 - rustomp-circuit-designer  **首选**原理图设计器：原理图 → `.design.json` 工程（可直读）/ `.cir` 网表
-- rustomp-standalone        **独立 app 宿主**：同一份插件再出一个可独立运行的桌面程序（见 §2.4）
+- rustomp-standalone        **独立 app 宿主**：同一份插件再出一个可独立运行的桌面程序（见 §2「契约 D」）
 - sparklin-drive-legacy     冻结归档：手推实现 + 基线数据（只读参考）
 ```
 

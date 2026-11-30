@@ -848,7 +848,7 @@ cargo build --release -p my-drive --no-default-features
 它自己实现宿主循环 + 音频后端（CoreAudio / WASAPI / ASIO（Windows，opt-in）/ ALSA-PipeWire），
 **复用你现有的 nih-plug editor**，所以 DSP、参数、面板一行都不用改。
 
-要加的就三处（完整契约见 `docs/ecosystem.md` §2.4，逐条解释见该仓的 `docs/integration.md`）：
+要加的就三处（完整契约见 `docs/ecosystem.md` §2 的「契约 D」，逐条解释见该仓的 `docs/integration.md`）：
 
 ```toml
 # 1) 插件 workspace 根 Cargo.toml —— 只放开参数 setter 可见性的 nih-plug fork

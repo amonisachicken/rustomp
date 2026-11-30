@@ -6529,7 +6529,7 @@ voltage-source 元件画真实高压。
 
 | 文件 | 加了什么 |
 |---|---|
-| `docs/ecosystem.md` | 仓库地图/职责表加 `rustomp-standalone`；**新增契约 D**（三处改动 + 约束 + "框架侧未内置"的说明）；依赖方向、文件边界、已知风险（standalone 不再"没做"）、当前可用组合 |
+| `docs/ecosystem.md` | 仓库地图/职责表加 `rustomp-standalone`；**新增 §2 契约 D**（三处改动 + 约束 + "框架侧未内置"的说明）；依赖方向、文件边界、已知风险（standalone 不再"没做"）、当前可用组合 |
 | `docs/declarative-build.md` | §4.1 增加**第三个平面**（app 打包）；§4.4 平台矩阵的 standalone 列从 ⬜ 变 ✅；新增 §4.5（接入三处 + 固定 stereo + 数据目录 + 无头 QA） |
 | `docs/status.md` | 版本配套表加 `rustomp-standalone v0.3.0`；能力快照与平台分发表加 standalone 行 |
 | `docs/workflows.md` | §3.1 可选：三处改动 + 构建/冒烟/打包命令 |

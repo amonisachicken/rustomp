@@ -116,7 +116,7 @@ DEVLOG.md               历史：按 E 编号的决策、实验与踩坑
 | 不做 | 原因 |
 |---|---|
 | **AAX** | 需要 Avid 授权，且与 GPL-3 冲突 |
-| ~~**standalone**~~ | **已由独立仓 [`rustomp-standalone`](https://github.com/amonisachicken/rustomp-standalone) 承接**：插件侧加 feature + 10 行 `main.rs` 就多出一个独立 app（契约 D，见 `docs/ecosystem.md` §2.4）；不是本仓/打包器的 `--format` |
+| ~~**standalone**~~ | **已由独立仓 [`rustomp-standalone`](https://github.com/amonisachicken/rustomp-standalone) 承接**：插件侧加 feature + 10 行 `main.rs` 就多出一个独立 app（契约 D，见 `docs/ecosystem.md` §2）；不是本仓/打包器的 `--format` |
 | **DAW / 宿主** | 本项目只做插件侧框架（standalone 只是"能自己跑起来"，不做 DAW 功能） |
 | **黑箱神经网络建模** | 目标是可验证的电路级建模，不是采样/拟合 |
 | **平台打包** | 独立仓库（ADR-015）；本仓只做分派与契约 |

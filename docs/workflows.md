@@ -172,7 +172,7 @@ cargo build -p my-effect --features standalone --bin my-effect-standalone
 
 要点：standalone 固定用插件的 **stereo（2 in / 2 out）** layout；**不要**打开 nih-plug 自己的
 `standalone` feature；`rustomp-gen` 目前**不生成**这三处（`[standalone]` 声明是其 FR-07 计划）。
-细节见 `docs/ecosystem.md` §2.4（契约 D）与该仓的 `docs/integration.md`。
+细节见 `docs/ecosystem.md` §2 的「契约 D」与该仓的 `docs/integration.md`。
 
 ---
 

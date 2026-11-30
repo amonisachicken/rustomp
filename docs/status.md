@@ -42,7 +42,7 @@
 | **设计器** | ✅ `rustomp-circuit-designer`（首选，`.design.json` 可直接导入）/ `rustomp-box-designer` D0 | 独立仓库 |
 | **验证** | ✅ `verify.sh` 9 层（fmt / 测试 / 契约 / 2×漂移 / 四层 ngspice 对拍） | [`verification.md`](verification.md) |
 | **三平台打包** | ✅ macOS（AU/VST3/CLAP+DMG）、Windows（VST3/CLAP+MSI）、Linux（VST3/CLAP+tar.gz） | 三个打包仓，`build-all.sh` 分派 |
-| **standalone（独立 app）** | ✅ 独立仓 `rustomp-standalone v0.3.0`：插件侧加 feature + 10 行 `main.rs` 即出 app（**不是** `pack.sh` 的 `--format`） | [`ecosystem.md`](ecosystem.md) §2.4 契约 D |
+| **standalone（独立 app）** | ✅ 独立仓 `rustomp-standalone v0.3.0`：插件侧加 feature + 10 行 `main.rs` 即出 app（**不是** `pack.sh` 的 `--format`） | [`ecosystem.md`](ecosystem.md) §2「契约 D」 |
 | **三平台 Release** | ✅ tag 触发 macOS / Windows / Linux 构建并发布（未签名 prerelease） | `sparklin-drive` release workflow，DEVLOG E100 |
 
 ---
@@ -57,7 +57,9 @@
 | 签名 | ad-hoc（未公证） | 未做 Authenticode | 无（发行版包管理器的事） |
 | 打包仓 | `rustomp-mac-plugin v0.1.7` | `rustomp-win-plugin v0.3.0` | `rustomp-linux-plugin v0.1.0` |
 | **standalone**（独立 app） | ✅ universal `.app` + tar.gz（ad-hoc） | ✅ `.exe` + zip（WASAPI；ASIO 为 opt-in feature） | ✅ tar.gz + `.desktop` + `install.sh` |
-| standalone 宿主 | `rustomp-standalone v0.3.0`（三平台同一份代码；`--backend dummy --headless` 可做 CI 冒烟） | ←（同） | ←（同） |
+
+> standalone 宿主是**三平台同一份代码**（`rustomp-standalone v0.3.0`）；它的 `--backend dummy
+> --headless --seconds 2 --print-status` 可以无设备做 CI 冒烟。
 
 平台支持矩阵与"为什么分仓"见 [`declarative-build.md`](declarative-build.md) §4.0/§4.4。
 

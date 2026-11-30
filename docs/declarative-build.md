@@ -292,7 +292,7 @@ requires  = ["cmake", "clap-wrapper", "AudioUnitSDK"]
 > **standalone 这一列不是 `pack.sh` 的 `--format`**：它是独立仓 `rustomp-standalone`
 > 的构建目标（`scripts/build-macos-universal.sh` / `build-windows.sh` / `build-linux-docker.sh`），
 > 只读插件自己的 bin target 与 `AppInfo`，**不碰插件格式产物**。契约见
-> [`ecosystem.md`](ecosystem.md) §2.4（契约 D）。
+> [`ecosystem.md`](ecosystem.md) §2 的「契约 D」。
 
 ### 4.5 standalone 产物（app 平面）
 
