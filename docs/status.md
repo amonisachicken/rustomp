@@ -4,7 +4,7 @@
 > 历史决策、实验过程与旧结论见 [`../DEVLOG.md`](../DEVLOG.md) 与 [`history/`](history/README.md)；
 > 本文件只回答"现在能做什么、验证到什么程度、还差什么"。
 >
-> 最后更新：**2026-11-24**（`rustomp v0.1.5`：电子三极管模型 + 设计器 v0.2.1，见 §9）
+> 最后更新：**2026-11-28**（`rustomp v0.1.5` + 设计器 v0.2.1 + standalone 宿主 `rustomp-standalone v0.3.0`，见 §9 与 §3）
 
 ---
 
@@ -17,6 +17,7 @@
 | `rustomp-win-plugin` | `v0.3.0` | Windows：VST3 / CLAP（x64/arm64）+ MSI |
 | `rustomp-linux-plugin` | `v0.1.0` | Linux：VST3 / CLAP + 可复现 tar.gz |
 | 参考插件 `sparklin-drive` | `v0.1.10` | 三平台正式版已发布（未签名） |
+| standalone 宿主 `rustomp-standalone` | `v0.3.0` | 插件 → 独立 app（CoreAudio / WASAPI / ASIO / ALSA，三平台 app 打包） |
 | 设计器 `rustomp-circuit-designer` | `v0.2.1` | 电感 / 变压器 / **电子三极管符号**（4 型号）+ 仿真模型库补电子管子电路 |
 | `nih-plug` / `cargo-nih-plug` | rev `de42101` | 三个打包仓的 `deps.lock` 必须一致 |
 
@@ -41,6 +42,7 @@
 | **设计器** | ✅ `rustomp-circuit-designer`（首选，`.design.json` 可直接导入）/ `rustomp-box-designer` D0 | 独立仓库 |
 | **验证** | ✅ `verify.sh` 9 层（fmt / 测试 / 契约 / 2×漂移 / 四层 ngspice 对拍） | [`verification.md`](verification.md) |
 | **三平台打包** | ✅ macOS（AU/VST3/CLAP+DMG）、Windows（VST3/CLAP+MSI）、Linux（VST3/CLAP+tar.gz） | 三个打包仓，`build-all.sh` 分派 |
+| **standalone（独立 app）** | ✅ 独立仓 `rustomp-standalone v0.3.0`：插件侧加 feature + 10 行 `main.rs` 即出 app（**不是** `pack.sh` 的 `--format`） | [`ecosystem.md`](ecosystem.md) §2.4 契约 D |
 | **三平台 Release** | ✅ tag 触发 macOS / Windows / Linux 构建并发布（未签名 prerelease） | `sparklin-drive` release workflow，DEVLOG E100 |
 
 ---
@@ -54,6 +56,8 @@
 | 安装包 | DMG（用户级）；`pkg` 未做 | MSI（系统级 / 用户级两个包） | tar.gz（`install.sh` + SHA256SUMS） |
 | 签名 | ad-hoc（未公证） | 未做 Authenticode | 无（发行版包管理器的事） |
 | 打包仓 | `rustomp-mac-plugin v0.1.7` | `rustomp-win-plugin v0.3.0` | `rustomp-linux-plugin v0.1.0` |
+| **standalone**（独立 app） | ✅ universal `.app` + tar.gz（ad-hoc） | ✅ `.exe` + zip（WASAPI；ASIO 为 opt-in feature） | ✅ tar.gz + `.desktop` + `install.sh` |
+| standalone 宿主 | `rustomp-standalone v0.3.0`（三平台同一份代码；`--backend dummy --headless` 可做 CI 冒烟） | ←（同） | ←（同） |
 
 平台支持矩阵与"为什么分仓"见 [`declarative-build.md`](declarative-build.md) §4.0/§4.4。
 

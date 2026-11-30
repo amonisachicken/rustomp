@@ -221,7 +221,8 @@ rustomp（框架 + 平台契约）
 | 平面 | 在哪运行 | 产物 |
 |---|---|---|
 | **代码生成** | 任意主机（确定性） | `src/generated/*.rs` |
-| **打包** | **各自平台本地**（需要该平台工具链/签名） | 发布产物 |
+| **打包** | **各自平台本地**（需要该平台工具链/签名） | 插件格式：AU / VST3 / CLAP + 安装包 |
+| **app 打包**（standalone） | 各自平台本地（同一条构建链） | **独立可执行 app**（`.app` / `.exe` / tar.gz），由 `rustomp-standalone` 提供 |
 
 > **不推荐从 macOS 交叉编译 Windows/Linux**：VST3 SDK 需要 MSVC、GUI 需要 X11/Wayland 头文件、
 > 签名工具各平台不同。正确做法是 **CI 矩阵**（见 §6）。Windows 工具就是这么落的：
@@ -274,9 +275,9 @@ requires  = ["cmake", "clap-wrapper", "AudioUnitSDK"]
 
 | 平台 | au | vst3 | clap | standalone | 安装包 |
 |---|---|---|---|---|---|
-| **macOS** | ✅（clap-wrapper） | ✅（nih-plug） | ✅（nih-plug） | ⬜ | ✅ **DMG**（用户级）；`pkg` ⬜ |
-| **Windows** | ❌（无 AU） | ✅（`rustomp-win-plugin` v0.3.0） | ✅（同上） | ⬜ 不在范围 | ✅ **MSI ×2**（系统级 / 用户级） |
-| **Linux** | ❌（无 AU） | ✅（`rustomp-linux-plugin` v0.1.0） | ✅（同上） | ⬜ 不在范围 | ✅ **tar.gz**（可复现 + `install.sh`）；deb/flatpak ⬜ |
+| **macOS** | ✅（clap-wrapper） | ✅（nih-plug） | ✅（nih-plug） | ✅ universal `.app` + tar.gz（`rustomp-standalone`） | ✅ **DMG**（用户级）；`pkg` ⬜ |
+| **Windows** | ❌（无 AU） | ✅（`rustomp-win-plugin` v0.3.0） | ✅（同上） | ✅ `.exe` + zip + SHA256SUMS（同上，ASIO 为 opt-in feature） | ✅ **MSI ×2**（系统级 / 用户级） |
+| **Linux** | ❌（无 AU） | ✅（`rustomp-linux-plugin` v0.1.0） | ✅（同上） | ✅ tar.gz + `.desktop` + `install.sh`（同上，Docker 构建） | ✅ **tar.gz**（可复现 + `install.sh`）；deb/flatpak ⬜ |
 | `au3` | ⬜ 需完整 Xcode | — | — | — | — |
 | `aax` | ❌ **GPL-3 与 Avid 协议冲突**（ADR-005 / R10） | | | | |
 
@@ -287,6 +288,31 @@ requires  = ["cmake", "clap-wrapper", "AudioUnitSDK"]
 > Linux 的分发包是 **tar.gz**（`--format targz`，不是 `tar.gz`）：`install.sh` 支持
 > user / system / prefix / uninstall / dry-run；**产物与构建机 glibc 绑定**，
 > 要兼容老发行版用 `--container`（默认 debian:12 / glibc 2.36）。
+>
+> **standalone 这一列不是 `pack.sh` 的 `--format`**：它是独立仓 `rustomp-standalone`
+> 的构建目标（`scripts/build-macos-universal.sh` / `build-windows.sh` / `build-linux-docker.sh`），
+> 只读插件自己的 bin target 与 `AppInfo`，**不碰插件格式产物**。契约见
+> [`ecosystem.md`](ecosystem.md) §2.4（契约 D）。
+
+### 4.5 standalone 产物（app 平面）
+
+插件要出一个独立 app，需要在插件项目里加三处（DSP/参数/editor 零修改）：
+
+| 位置 | 加什么 |
+|---|---|
+| workspace 根 `Cargo.toml` | `[patch."https://github.com/robbert-vdh/nih-plug.git"]` → nih-plug fork `9d988faa…`（只放开 `ParamPtr` setter 可见性） |
+| `plugin/Cargo.toml` | `standalone = ["dep:rustomp-standalone"]`、`[[bin]] … required-features = ["standalone"]` |
+| `plugin/src/bin/standalone.rs` | `rustomp_standalone::run::<P>(AppInfo::from_plugin::<P>("<app-id>"))` |
+
+要点：
+
+- **固定 stereo（2 in / 2 out）** layout：standalone 不启 aux/sidechain，也不回退 mono；
+- app id 与 CLAP/VST3/AU id **必须不同**；
+- 框架侧（`rustomp-gen`）尚未生成这三处 —— `rustomp.toml` 的 `[standalone]` 段是
+  `rustomp-standalone` 侧的 FR-07 计划；
+- 数据目录 `<HOME>/.rustomp-standalone/<app-id>/`：`audio.toml`（后端/设备/路由/采样率/buffer）、
+  `state.toml`（上次会话参数快照，**不是命名预设**），原子写 + `.bak` + 损坏回退，单实例文件锁；
+- 无头 QA（CI 友好）：`my-effect-standalone --backend dummy --headless --seconds 2 --print-status`。
 
 ---
 

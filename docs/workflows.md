@@ -129,6 +129,51 @@ cargo run -q -p rustomp-import -- ../my-drive/circuit/netlist/<网表>.cir \
 - [rustomp-win-plugin](https://github.com/amonisachicken/rustomp-win-plugin)（VST3/CLAP + MSI）
 - [rustomp-linux-plugin](https://github.com/amonisachicken/rustomp-linux-plugin)（VST3/CLAP + tar.gz）
 
+### 3.1 可选：再出一个 standalone（独立 app）
+
+想把插件做成"双击就能弹"的独立程序，用独立仓
+[`rustomp-standalone`](https://github.com/amonisachicken/rustomp-standalone)（当前 `v0.3.0`）。
+插件侧**只加三处**，DSP / 参数 / editor 一行都不用改：
+
+```toml
+# 1) 插件 workspace 根 Cargo.toml
+[patch."https://github.com/robbert-vdh/nih-plug.git"]
+nih_plug = { git = "https://github.com/amonisachicken/nih-plug.git", rev = "9d988faaed8c62b7f54bd98d52ca8cdf862cb788" }
+
+# 2) plugin/Cargo.toml
+[features]
+standalone = ["dep:rustomp-standalone"]
+[dependencies]
+rustomp-standalone = { git = "https://github.com/amonisachicken/rustomp-standalone", tag = "v0.3.0", optional = true }
+[[bin]]
+name = "my-effect-standalone"
+path = "src/bin/standalone.rs"
+required-features = ["standalone"]
+```
+
+```rust
+// 3) plugin/src/bin/standalone.rs
+fn main() {
+    rustomp_standalone::run::<my_effect::MyEffect>(
+        rustomp_standalone::AppInfo::from_plugin::<my_effect::MyEffect>(
+            "com.example.my_effect.standalone",   // 与 CLAP/VST3/AU id 不同
+        ),
+    );
+}
+```
+
+```bash
+cargo build -p my-effect --features standalone --bin my-effect-standalone
+./target/debug/my-effect-standalone --backend dummy --headless --seconds 2 --print-status   # CI 冒烟
+# 打包成 app（三平台各一个脚本）
+../rustomp-standalone/scripts/build-macos-universal.sh --package my-effect --bin my-effect-standalone \
+  --name "My Effect" --app-id com.example.my_effect.standalone --version 0.1.0
+```
+
+要点：standalone 固定用插件的 **stereo（2 in / 2 out）** layout；**不要**打开 nih-plug 自己的
+`standalone` feature；`rustomp-gen` 目前**不生成**这三处（`[standalone]` 声明是其 FR-07 计划）。
+细节见 `docs/ecosystem.md` §2.4（契约 D）与该仓的 `docs/integration.md`。
+
 ---
 
 ## 4. CI 与发布

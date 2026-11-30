@@ -16,7 +16,7 @@
 ```
 
 **本仓只做框架**：器件 / MNA / 实时 / 代码生成 / 面板契约 / ngspice 对拍。
-平台打包与具体插件都是独立仓库。当前版本 **`v0.1.5`**（2026-11-24），
+平台打包、具体插件、standalone 宿主都是独立仓库。当前版本 **`v0.1.5`**（2026-11-24），
 配套的打包器与参考插件版本见 [`docs/status.md`](docs/status.md)。
 
 ---
@@ -33,7 +33,7 @@
 | **生成器** | 网表 → 可实时运行的 `Circuit`；`rustomp.toml` → 插件身份/参数/面板 |
 | **脚手架** | `template/` + `scripts/new-plugin.sh`：生成一个可构建的插件项目 |
 | **验证体系** | `verify.sh` 9 层：fmt / 测试 / 契约 / 2×漂移守卫 / 四层 ngspice 对拍 |
-| **契约** | `rustomp.toml`（A）、`ARTIFACT:`（B）、`[ui]`+素材（C），打包器/设计器据此接入 |
+| **契约** | `rustomp.toml`（A）、`ARTIFACT:`（B）、`[ui]`+素材（C）、standalone 接入（D，可选），打包器 / 设计器 / `rustomp-standalone` 据此接入 |
 
 **面向谁**：想用「真实电路 + Rust」做效果器、并且要求**每个数字都能对拍**的开发者。
 **不做什么**：不是 DAW、不是插件合集、不内置打包器、不提供黑箱神经网络建模。
@@ -116,8 +116,8 @@ DEVLOG.md               历史：按 E 编号的决策、实验与踩坑
 | 不做 | 原因 |
 |---|---|
 | **AAX** | 需要 Avid 授权，且与 GPL-3 冲突 |
-| **standalone** | 需要音频设备/设置持久化，三个打包器都明确不做 |
-| **DAW / 宿主** | 本项目只做插件侧框架 |
+| ~~**standalone**~~ | **已由独立仓 [`rustomp-standalone`](https://github.com/amonisachicken/rustomp-standalone) 承接**：插件侧加 feature + 10 行 `main.rs` 就多出一个独立 app（契约 D，见 `docs/ecosystem.md` §2.4）；不是本仓/打包器的 `--format` |
+| **DAW / 宿主** | 本项目只做插件侧框架（standalone 只是"能自己跑起来"，不做 DAW 功能） |
 | **黑箱神经网络建模** | 目标是可验证的电路级建模，不是采样/拟合 |
 | **平台打包** | 独立仓库（ADR-015）；本仓只做分派与契约 |
 
@@ -194,7 +194,7 @@ some-dir/
 
 **版本配套**：插件 `rustomp.toml` 的 `[requires]` 声明 `framework` / `packer`，
 `rustomp-gen` 与打包器启动时各校验一次；下游依赖一律钉 git tag，不钉 `master`。
-当前组合：`rustomp v0.1.5` + mac `v0.1.8` + win `v0.3.0` + linux `v0.1.0` + 设计器 `v0.2.1` + `sparklin-drive v0.1.10`。
+当前组合：`rustomp v0.1.5` + mac `v0.1.8` + win `v0.3.0` + linux `v0.1.0` + 设计器 `v0.2.1` + standalone `v0.3.0` + `sparklin-drive v0.1.10`。
 
 > 新平台 = 实现一个符合契约 B 的 `pack.sh`，再在 `build-all.sh` 的分派里加一行。
 

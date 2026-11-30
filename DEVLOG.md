@@ -6487,6 +6487,60 @@ voltage-source 元件画真实高压。
 
 ---
 
+## E108：standalone 宿主（`rustomp-standalone`）写进生态文档（2026-11-28）
+
+**背景**：standalone 从"明确不做"变成了独立仓
+[`rustomp-standalone`](https://github.com/amonisachicken/rustomp-standalone)（当前 `v0.3.0`）。
+按"框架只做框架"的老规矩，它**不进 v0.1.5 的代码**，只在文档里把边界、契约和限制写清楚。
+
+### 108.1 它是什么（一句话）
+
+给 rustomp / nih-plug 插件用的**通用 standalone 宿主**：插件侧加一个 feature + 10 行
+`main.rs`，就得到带设备设置、参数恢复、热插拔提示的独立 app；**DSP / 参数 / editor 零修改**。
+
+- 宿主自己实现主循环 + 音频后端（CoreAudio / WASAPI / **ASIO**（Windows，opt-in）/ ALSA-PipeWire）
+  + iced 设置栏（后端/设备/L·R 路由/采样率/buffer/延迟/xrun）；
+- 复用插件现有的 nih-plug editor（NSView / X11 child / Win32 HWND child 三种父窗口）；
+- 持久化 `~/.rustomp-standalone/<app-id>/{audio.toml,state.toml}`（原子写 + `.bak` + 损坏回退 + 单实例锁）；
+- 三平台打包脚本（`.app` universal + tar.gz / `.exe` + zip / tar.gz + `.desktop` + `install.sh`）；
+- `--backend dummy --headless --print-status` 可做无头 CI 冒烟。
+
+**为什么不用 `nih_export_standalone`**：那套不连输入、没有设备设置 UI/热插拔/面向用户的错误，
+且用的是旧版 baseview（与编辑器用的 0.4.2 不是一套）。
+
+### 108.2 为什么它是"契约 D"而不是 `pack.sh --format`
+
+打包器只出**插件格式**（AU/VST3/CLAP + 安装包）；app 是另一条产物流水线（读插件自己的
+`[[bin]]` 与 `AppInfo`，产物是 `.app`/`.exe`/tar.gz）。混进契约 B 会让三个 packer 各自
+实现一遍设备设置——正是拆仓要避免的事。所以：
+
+| 契约 | 内容 | 谁遵守 |
+|---|---|---|
+| A | `rustomp.toml` | 插件作者 / 设计器 / `rustomp-gen` / packer |
+| B | `pack.sh` + `ARTIFACT:` | 三个 packer |
+| C | `[ui]` + 素材（12 px/mm） | 面板设计器 |
+| **D（可选）** | **workspace `[patch]` + plugin feature/bin + `src/bin/standalone.rs`** | 插件仓 / `rustomp-standalone` |
+
+一个必须记的清的技术细节：**nih-plug 上游 `ParamPtr` 的 setter 是 `pub(crate)`**，宿主在 crate
+外设参数做不到，所以要用一个"只加可见性、不改行为"的 nih-plug fork（`9d988faa…`），
+在**插件 workspace 根**用 `[patch]` 顶上去；插件自己的 `nih_plug` rev（`de42101`）保持不变。
+
+### 108.3 文档改动
+
+| 文件 | 加了什么 |
+|---|---|
+| `docs/ecosystem.md` | 仓库地图/职责表加 `rustomp-standalone`；**新增契约 D**（三处改动 + 约束 + "框架侧未内置"的说明）；依赖方向、文件边界、已知风险（standalone 不再"没做"）、当前可用组合 |
+| `docs/declarative-build.md` | §4.1 增加**第三个平面**（app 打包）；§4.4 平台矩阵的 standalone 列从 ⬜ 变 ✅；新增 §4.5（接入三处 + 固定 stereo + 数据目录 + 无头 QA） |
+| `docs/status.md` | 版本配套表加 `rustomp-standalone v0.3.0`；能力快照与平台分发表加 standalone 行 |
+| `docs/workflows.md` | §3.1 可选：三处改动 + 构建/冒烟/打包命令 |
+| `docs/manual.md` | §0.1 交付物表加 "5b"；新增 §6.7（standalone 全流程 + 4 条坑） |
+| `README.md` | "明确不做"里 standalone 划掉改为指向独立仓；顶部生态句 + 版本组合 + 契约列表补 D |
+
+**没写进代码**：`rustomp-gen` 仍不认 `[standalone]`（该段是 `rustomp-standalone` 的 FR-07 计划），
+本次只做文档同步，不改生成器、不改版本号。
+
+---
+
 # 4. 技术路线决策（ADR 风格）
 
 ### ADR-001 电路分块策略 ✅ 已定

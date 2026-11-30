@@ -34,6 +34,7 @@
 | 3 | 画面板、导素材 | `rustomp-box-designer` | `assets/*.png` + `[ui]` 段 | `validate_panel` 无错 |
 | 4 | 生成插件外壳 | `rustomp-gen` | `plugin/src/generated/*.rs` | `--check` 无漂移、能 `cargo build` |
 | 5 | 打包安装 | `build-all.sh` / `pack.sh` | AU / VST3 / CLAP（+ DMG/MSI/tar.gz） | 宿主扫到、有声音、延迟 15 样本 |
+| 5b | **可选：再出个独立 app** | `rustomp-standalone`（独立仓） | `.app` / `.exe` / tar.gz | `--backend dummy --headless --print-status` 有输出、窗口里能弹 |
 | 6 | 发布（可选） | CI + tag | GitHub Release | 三平台产物能下载 |
 
 ### 0.2 三条路线，挑一条
@@ -839,6 +840,68 @@ cargo build --release -p my-drive --no-default-features
 ```
 
 如果无界面版能出声、带界面版不出声，问题几乎一定在 `editor.rs` 或素材（而不是 DSP）。
+
+### 6.7 可选：同一个插件再出一个 standalone（独立 app）
+
+"想在 Logic 之外双击就弹"（排练、测音色、给非 DAW 用户试用）时，用独立仓
+[`rustomp-standalone`](https://github.com/amonisachicken/rustomp-standalone)（当前 `v0.3.0`）。
+它自己实现宿主循环 + 音频后端（CoreAudio / WASAPI / ASIO（Windows，opt-in）/ ALSA-PipeWire），
+**复用你现有的 nih-plug editor**，所以 DSP、参数、面板一行都不用改。
+
+要加的就三处（完整契约见 `docs/ecosystem.md` §2.4，逐条解释见该仓的 `docs/integration.md`）：
+
+```toml
+# 1) 插件 workspace 根 Cargo.toml —— 只放开参数 setter 可见性的 nih-plug fork
+[patch."https://github.com/robbert-vdh/nih-plug.git"]
+nih_plug = { git = "https://github.com/amonisachicken/nih-plug.git", rev = "9d988faaed8c62b7f54bd98d52ca8cdf862cb788" }
+
+# 2) plugin/Cargo.toml
+[features]
+standalone = ["dep:rustomp-standalone"]
+[dependencies]
+rustomp-standalone = { git = "https://github.com/amonisachicken/rustomp-standalone", tag = "v0.3.0", optional = true }
+[[bin]]
+name = "my-effect-standalone"
+path = "src/bin/standalone.rs"
+required-features = ["standalone"]
+```
+
+```rust
+// 3) plugin/src/bin/standalone.rs
+fn main() {
+    rustomp_standalone::run::<my_effect::MyEffect>(
+        rustomp_standalone::AppInfo::from_plugin::<my_effect::MyEffect>(
+            "com.example.my_effect.standalone",   // 必须与 CLAP/VST3/AU id 不同
+        ),
+    );
+}
+```
+
+验收分三步：
+
+```bash
+# a) 编译 + 无头冒烟（不需要声卡，CI 也能跑）
+cargo build -p my-effect --features standalone --bin my-effect-standalone
+./target/debug/my-effect-standalone --backend dummy --headless --seconds 2 --print-status
+
+# b) 真设备跑一次（会弹麦克风/输入权限，允许它）
+./target/debug/my-effect-standalone
+
+# c) 打包成 app（三平台各一个脚本）
+../rustomp-standalone/scripts/build-macos-universal.sh --package my-effect --bin my-effect-standalone \
+  --name "My Effect" --app-id com.example.my_effect.standalone --version 0.1.0
+```
+
+要点与坑：
+
+| 项 | 说明 |
+|---|---|
+| layout | standalone **固定用插件的 stereo（2 in / 2 out）**，aux/sidechain 不启用，也不回退 mono |
+| 别开错 feature | **不要**打开 nih-plug 自己的 `standalone` feature / `nih_export_standalone`（那套不连输入、没有设备 UI） |
+| app id | 只允许 `[A-Za-z0-9._-]`，且与插件格式 id 不同；数据落在 `~/.rustomp-standalone/<app-id>/` |
+| 持久化 | `audio.toml`（后端/设备/L·R 路由/采样率/buffer）+ `state.toml`（上次参数快照，**不是命名预设**），单实例文件锁 |
+| `rustomp-gen` | **目前不生成**这三处；`rustomp.toml` 的 `[standalone]` 段是该仓的 FR-07 计划，现阶段手写 |
+| Windows | 给 bin 加 `#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]`，否则启动闪控制台 |
 
 ---
 
