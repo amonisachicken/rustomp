@@ -4,7 +4,7 @@
 > 历史决策、实验过程与旧结论见 [`../DEVLOG.md`](../DEVLOG.md) 与 [`history/`](history/README.md)；
 > 本文件只回答"现在能做什么、验证到什么程度、还差什么"。
 >
-> 最后更新：**2026-11-28**（`rustomp v0.1.5` + 设计器 v0.2.1 + standalone 宿主 `rustomp-standalone v0.3.0`，见 §9 与 §3）
+> 最后更新：**2026-12-02**（`rustomp v0.1.6`：稀疏 LU 落地，见 §2 能力表与 DEVLOG E109）
 
 ---
 
@@ -12,7 +12,7 @@
 
 | 组件 | 当前版本 | 说明 |
 |---|---|---|
-| **rustomp（本仓）** | `v0.1.5` | 框架 / 代码生成 / 对拍 |
+| **rustomp（本仓）** | `v0.1.6` | 框架 / 代码生成 / 对拍（含稀疏 LU） |
 | `rustomp-mac-plugin` | `v0.1.8` | macOS：AU / VST3 / CLAP（universal）+ DMG |
 | `rustomp-win-plugin` | `v0.3.0` | Windows：VST3 / CLAP（x64/arm64）+ MSI |
 | `rustomp-linux-plugin` | `v0.1.0` | Linux：VST3 / CLAP + 可复现 tar.gz |
