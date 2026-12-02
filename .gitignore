@@ -37,3 +37,6 @@ __pycache__/
 
 # 由 scripts/gen-bundler-toml.sh 从插件 rustomp.toml 生成
 /bundler.toml
+
+# 下游提交的提案/补丁包：文本部分归档进 docs/history/<name>/，压缩包原件不入库
+/ge-808-rustomp-sparse-lu-proposal.tar.xz
