@@ -1,0 +1,384 @@
+--- a/crates/rustomp-dsp/src/mna.rs
++++ b/crates/rustomp-dsp/src/mna.rs
+@@ -527,6 +527,80 @@
+         self.back_substitute(&a, &b, n)
+     }
+ 
++    /// **稀疏消元**（按 [`SolvePlan`] 的顺序，只碰非零元）。
++    ///
++    /// 主元退化（|a[k][k]| 相对本行最大值太小）时返回 `None` —— 调用方退回稠密消元，
++    /// 由那里的部分主元保证数值安全。这也是"固定顺序"能用的前提：宁可慢一次，不出伪解。
++    pub fn solve_planned(&self, plan: &SolvePlan, n: usize) -> Option<[f64; N]> {
++        let n = n.clamp(1, N);
++        let mut a = self.y;
++        let mut b = self.rhs;
++        for step in &plan.steps {
++            let k = step.k;
++            if k >= n {
++                continue;
++            }
++            let pivot = a[k][k];
++            let mut rowmax = pivot.abs();
++            for &j in &step.cols {
++                let v = a[k][j].abs();
++                if v > rowmax {
++                    rowmax = v;
++                }
++            }
++            if !(pivot.abs() > 1e-12) || pivot.abs() < rowmax * 1e-12 {
++                return None;
++            }
++            let inv = 1.0 / pivot;
++            // 主元行的**要用到的列**先抄到小缓冲里：每个消元步只抄 |cols| 个，
++            // 而不是每个 (步, 行) 都整行拷贝（那是 N×8 字节，实测是大头）。
++            let mut pv: [f64; N] = [0.0; N];
++            let m = step.cols.len();
++            for (idx, &j) in step.cols.iter().enumerate() {
++                pv[idx] = a[k][j];
++            }
++            for &i in &step.rows {
++                if i >= n {
++                    continue;
++                }
++                let factor = a[i][k] * inv;
++                if factor == 0.0 {
++                    continue;
++                }
++                let row = &mut a[i];
++                for idx in 0..m {
++                    let j = step.cols[idx];
++                    row[j] -= factor * pv[idx];
++                }
++                b[i] -= factor * b[k];
++                row[k] = 0.0;
++            }
++        }
++        // 回代：按逆序（每个主元的 cols 都是"之后才消的变量"）
++        let mut x = [0.0; N];
++        for step in plan.steps.iter().rev() {
++            let k = step.k;
++            if k >= n {
++                continue;
++            }
++            let pivot = a[k][k];
++            if pivot.abs() < 1e-300 {
++                continue;
++            }
++            let mut sum = b[k];
++            for &j in &step.cols {
++                sum -= a[k][j] * x[j];
++            }
++            x[k] = sum / pivot;
++        }
++        for (node, fx) in self.fixed.iter().enumerate() {
++            if let Some(v) = fx {
++                x[node] = *v;
++            }
++        }
++        Some(x)
++    }
++
+     fn eliminate(&self, a: &mut [[f64; N]; N], b: &mut [f64; N], n: usize) {
+         for col in 0..n {
+             // 选主元：MNA 矩阵天然对角占优，**对角线够大就跳过搜索**（省掉 66 次比较和行交换）；
+@@ -1226,6 +1300,150 @@
+ /// 连续「DC 恢复」多少拍后强制 reset（防止极端输入下无限恢复）。
+ pub const MAX_FAIL_STREAK: usize = 8;
+ 
++/// 全局默认的残差抽样步长（A/B 测量用；单个网表仍可用 `resid_stride` 覆盖）。
++static DEFAULT_RESID_STRIDE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(4);
++
++/// 设置全局默认抽样步长（1 = 每拍都算残差）。
++pub fn set_default_resid_stride(v: usize) {
++    DEFAULT_RESID_STRIDE.store(v.max(1), std::sync::atomic::Ordering::Relaxed);
++}
++
++/// 诊断：稀疏求解次数 / 回退稠密次数。
++pub static SPARSE_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++pub static DENSE_FALLBACKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++/// **稀疏消元的最低未知量数**。低于它直接用稠密：LU 单次只差 3–13%（n < 15，
++/// 见 `circuit/examples/crossover.rs` 的实测表），不值得为小电路多开一条求解路径。
++pub const SPARSE_MIN_UNKNOWNS: usize = 15;
++
++/// **符号分解的估算代价比上限**：`Σ(每步 |rows|×|cols|) / (n³/3)`。
++///
++/// 超过它就说明 fill-in 太密（例如 OpAmp 把很多节点两两连起来），稀疏反而比稠密慢 ——
++/// 实测密集耦合拓扑在 n=6–14 时稀疏慢 4–9%，n≥16 才打平/反超。
++pub const SPARSE_MAX_COST_RATIO: f64 = 0.20;
++
++/// 稀疏 LU 的一步：主元 `k`、要消的行、主元行的非零列（都按原矩阵下标）。
++#[derive(Debug, Clone)]
++pub struct PlanStep {
++    pub k: usize,
++    pub rows: Vec<usize>,
++    pub cols: Vec<usize>,
++}
++
++/// **符号预分解**：消元顺序 + 每步的稀疏行/列表。
++///
++/// 电路拓扑固定 ⇒ 矩阵的稀疏模式固定 ⇒ 这个计划只在首次求解时算一次，
++/// 之后数值阶段只做"主元行 × 要消的行"的乘加，跳掉大量零元。
++///
++/// 顺序用**最小度**：ladder 型音频电路几乎无 fill-in（本项目 21 个未知量，
++/// 稠密消元 ~2870 次乘加，最小度只有 ~107 次）。
++#[derive(Debug, Clone, Default)]
++pub struct SolvePlan {
++    pub steps: Vec<PlanStep>,
++}
++
++impl SolvePlan {
++    /// 从元件拓扑构造。遇到本 fork 不认识的元件类型（`Triode`/`OpAmp`/
++    /// `CoupledInductors`）返回 `None`，调用方退回稠密消元。
++    pub fn from_elems<const N: usize>(elems: &[Element], n: usize) -> Option<Self> {
++        let n = n.min(N);
++        if n == 0 {
++            return None;
++        }
++        let mut pat = vec![vec![false; n]; n];
++        for e in elems {
++            let nodes = element_nodes::<N>(e)?;
++            for i in 0..nodes.len() {
++                for j in (i + 1)..nodes.len() {
++                    let (a, b) = (nodes[i], nodes[j]);
++                    if a < n && b < n {
++                        pat[a][b] = true;
++                        pat[b][a] = true;
++                    }
++                }
++            }
++        }
++        // 0 号是地：没有方程（对角恒 0），稠密实现靠 `best_abs < 1e-300 → continue`
++        // 跳过它；稀疏计划直接把地排除在消元顺序之外。
++        let mut alive: Vec<usize> = (1..n).collect();
++        let mut steps = Vec::with_capacity(n);
++        while !alive.is_empty() {
++            let mut best = alive[0];
++            let mut best_deg = usize::MAX;
++            for &i in &alive {
++                let mut d = 0usize;
++                for &j in &alive {
++                    if j != i && pat[i][j] {
++                        d += 1;
++                    }
++                }
++                if d < best_deg {
++                    best_deg = d;
++                    best = i;
++                }
++            }
++            let k = best;
++            let rows: Vec<usize> = alive.iter().copied().filter(|&i| i != k && pat[i][k]).collect();
++            let cols: Vec<usize> = alive.iter().copied().filter(|&j| j != k && pat[k][j]).collect();
++            for &i in &rows {
++                for &j in &cols {
++                    pat[i][j] = true;
++                }
++            }
++            steps.push(PlanStep { k, rows, cols });
++            alive.retain(|&x| x != k);
++        }
++        Some(Self { steps })
++    }
++
++    /// 估算的浮点运算比：稀疏消元 / 稠密消元（`n³/3`）。
++    pub fn cost_ratio(&self, n: usize) -> f64 {
++        if n == 0 {
++            return f64::INFINITY;
++        }
++        let ops: usize = self
++            .steps
++            .iter()
++            .map(|st| st.rows.len() * st.cols.len())
++            .sum();
++        ops as f64 / ((n * n * n) as f64 / 3.0)
++    }
++
++    /// 是否值得走稀疏：**未知量够多**（≥ [`SPARSE_MIN_UNKNOWNS`]）且**fill-in 够稀**
++    /// （估算代价比 ≤ [`SPARSE_MAX_COST_RATIO`]）。两个判据都只看拓扑，建计划时算一次。
++    pub fn worth_it(&self, n: usize) -> bool {
++        n >= SPARSE_MIN_UNKNOWNS && self.cost_ratio(n) <= SPARSE_MAX_COST_RATIO
++    }
++}
++
++/// 元件连到的节点下标（未知量空间）。不认识的类型返回 `None`。
++pub fn element_nodes<const N: usize>(e: &Element) -> Option<Vec<usize>> {
++    let mut out = Vec::with_capacity(3);
++    match e {
++        Element::Diode { a, k, .. } => {
++            out.push(*a);
++            out.push(*k);
++        }
++        Element::Resistor { a, b, .. } | Element::Capacitor { a, b, .. } | Element::Inductor { a, b, .. } => {
++            out.push(*a);
++            out.push(*b);
++        }
++        Element::Bjt { c, b, e, .. } => {
++            out.push(*c);
++            out.push(*b);
++            out.push(*e);
++        }
++        Element::Jfet { d, g, s, .. } | Element::Mosfet { d, g, s, .. } => {
++            out.push(*d);
++            out.push(*g);
++            out.push(*s);
++        }
++        _ => return None,
++    }
++    let _ = N;
++    Some(out)
++}
++
+ /// 一个完整网表：元件 + 独立电压源 + 牛顿求解器。
+ #[derive(Debug, Clone)]
+ pub struct Netlist<const N: usize> {
+@@ -1288,6 +1506,16 @@
+     pub last_dc_retried: bool,
+     /// `true` 时 DC 残差不达标直接 `panic`（CI / 调试用；默认关闭，插件里不该崩）
+     pub strict_dc: bool,
++    /// 稀疏 LU 的符号分解（首次实时求解时构造；拓扑不变就一直用）
++    solve_plan: Option<SolvePlan>,
++    /// 是否已经尝试构造过计划（构造失败时不要每拍重试）
++    plan_built: bool,
++    /// **残差抽样**：每 N 拍才真正算一次残差（1 = 每拍都算）。
++    /// 取样外的拍只凭 Δv 判收敛；`rescue_cap` 用满的拍会强制补一次。
++    pub resid_stride: usize,
++    resid_tick: usize,
++    /// 上一次抽样得到的合格残差（未抽样的拍沿用它，避免 `last_resid` 变成 NaN）
++    last_good_resid: f64,
+ }
+ 
+ impl<const N: usize> Default for Netlist<N> {
+@@ -1322,6 +1550,15 @@
+             last_dc_iters: 0,
+             last_dc_retried: false,
+             strict_dc: false,
++            solve_plan: None,
++            plan_built: false,
++            resid_stride: std::env::var("RUSTOMP_STRIDE")
++                .ok()
++                .and_then(|v| v.parse::<usize>().ok())
++                .unwrap_or_else(|| DEFAULT_RESID_STRIDE.load(std::sync::atomic::Ordering::Relaxed))
++                .max(1),
++            resid_tick: 0,
++            last_good_resid: f64::NAN,
+         }
+     }
+ 
+@@ -1510,6 +1747,21 @@
+         }
+     }
+ 
++    /// 实时求解：优先走符号预分解的稀疏消元；主元退化时退回稠密（含部分主元）。
++    fn solve_system(&self, sys: &Mna<N>) -> [f64; N] {
++        if std::env::var("RUSTOMP_DENSE").is_ok() {
++            return sys.solve_len(self.solve_len());
++        }
++        if let Some(plan) = &self.solve_plan {
++            if let Some(v) = sys.solve_planned(plan, self.solve_len()) {
++                SPARSE_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                return v;
++            }
++            DENSE_FALLBACKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        }
++        sys.solve_len(self.solve_len())
++    }
++
+     /// 固定一个节点的电位（电源轨、输入源），返回索引供 [`Self::set_fixed`] 用。
+     pub fn fix_node(&mut self, node: usize, v: f64) -> usize {
+         self.fixed.push((node, v));
+@@ -1729,7 +1981,7 @@
+         self.fill_fixed(&mut v);
+         for iter in 0..self.max_iter {
+             self.stamp_all(sys, &v, dt, dc);
+-            let mut v_new = sys.solve_len(self.solve_len());
++            let mut v_new = self.solve_system(&sys);
+             self.fill_fixed(&mut v_new);
+             let mut max_dv: f64 = 0.0;
+             for i in 0..N {
+@@ -1899,6 +2151,14 @@
+     }
+ 
+     fn step_fixed_once(&mut self, dt: f64, iters: usize) -> [f64; N] {
++        // 首次实时求解时构造符号预分解（拓扑不变，只算一次）。
++        if !self.plan_built {
++            self.plan_built = true;
++            let n = self.solve_len();
++            // 闸门：未知量 ≥ 15 且 fill-in 足够稀才走稀疏（否则返回 None → 稠密）。
++            self.solve_plan = SolvePlan::from_elems::<N>(&self.elems, n)
++                .filter(|plan| plan.worth_it(n));
++        }
+         // 线性部分（含运放状态、电容伴随导纳）每拍重建一次；
+         // 牛顿迭代里只重装 3 只二极管 —— 这是实时档的主要优化。
+         let mut base = Mna::<N>::new();
+@@ -1949,6 +2209,12 @@
+             budget
+         };
+         self.last_iters = 0;
++        // **残差抽样**：每 `resid_stride` 拍才真正算一次残差；取样外的拍只凭 Δv 判收敛。
++        // 迭代用满 `cap` 的拍会强制补一次（那种拍最可疑）。
++        let sampled = self.resid_tol <= 0.0
++            || self.resid_stride <= 1
++            || (self.resid_tick % self.resid_stride) == 0;
++        self.resid_tick = self.resid_tick.wrapping_add(1);
+         let mut resid = f64::NAN;
+         // 复检残差：把候选解代回**非线性**方程，看 KCL 误差（只多装一次非线性部分）
+         let check_residual = |net: &Self, v: &[f64; N], base: &Mna<N>| -> f64 {
+@@ -1962,7 +2228,7 @@
+             self.last_iters += 1;
+             let mut sys = base.clone();
+             self.stamp_nonlinear(&mut sys, &v, dt, false);
+-            let mut v_new = sys.solve_len(self.solve_len());
++            let mut v_new = self.solve_system(&sys);
+             // 固定节点不在 LU 行里，解里是 0 —— 补回已知值（电容历史 / 下一拍线性化要用）
+             self.fill_fixed(&mut v_new);
+             // Δv（两次迭代之间的最大相对变化）
+@@ -1985,8 +2251,8 @@
+             // 只看 Δv 会**假收敛**：解被按住时 Δv 很小，KCL 却还差很远。
+             // 残差没过就继续迭代（用救援通道把预算放宽），而不是直接接受。
+             if tol > 0.0 && max_dv < tol {
+-                if self.resid_tol <= 0.0 {
+-                    break; // 关掉复检（CPU 基准用）
++                if self.resid_tol <= 0.0 || !sampled {
++                    break; // 关掉复检，或这一拍不抽样
+                 }
+                 resid = check_residual(self, &v, &base);
+                 if resid <= self.resid_tol {
+@@ -1994,11 +2260,17 @@
+                 }
+             }
+         }
+-        // 预算耗尽（或 Δv 一直不小）时也补一次复检：`last_resid` 要能反映真实收敛度
+-        if !resid.is_finite() {
++        // 抽样拍 / 用满 cap 的拍：补一次残差复检，`last_resid` 反映真实收敛度。
++        // 其余拍沿用上一次的合格值，不花这次装配。
++        let must_check = sampled || self.last_iters >= cap;
++        if must_check && !resid.is_finite() {
+             resid = check_residual(self, &v, &base);
+         }
+-        self.last_resid = resid;
++        self.last_resid = if must_check {
++            resid
++        } else {
++            self.last_good_resid
++        };
+         // **兜底：不收敛就"丢掉这一拍"**（E90）。
+         // 之前这里无条件把最后一轮迭代的解提交进状态 —— 一旦某一拍落进发散区
+         // （实测 `pretty-face` 的 p1≈0.2…0.28 低电平处，残差停在 0.4），
+@@ -2006,7 +2278,15 @@
+         // 输出变成 ~2 kHz 的孤立尖峰串（−10 dBFS 量级），听感就是持续的"噼啪"爆音。
+         // 现在：残差还离谱就保留上一拍的状态（电容/结电荷/运放都不动），下一拍重来。
+         // 代价是这一拍输出"保持"上一拍的电压（比爆音好得多），而且只在极端点发生。
+-        let accept = self.resid_tol <= 0.0 || (resid.is_finite() && resid <= self.resid_tol * 1e3);
++        let accept = self.resid_tol <= 0.0
++            || if must_check {
++                resid.is_finite() && resid <= self.resid_tol * 1e3
++            } else {
++                true
++            };
++        if accept && self.last_resid.is_finite() {
++            self.last_good_resid = self.last_resid;
++        }
+         self.last_accept = accept;
+         if accept {
+             self.v_prev2 = self.v;

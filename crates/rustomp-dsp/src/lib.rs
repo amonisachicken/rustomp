@@ -26,5 +26,8 @@ pub use devices::{
     LED_RED, NMOS_2N7000, NMOS_2N7000_BODY, OP07, T12AT7, T12AU7, T12AX7, T12AY7, T6SN7,
 };
 pub use engine::Engine;
-pub use mna::{inductance_matrix, Element, Mna, Netlist, GND, MAX_WINDINGS};
+pub use mna::{
+    element_nodes, inductance_matrix, Element, Mna, Netlist, PlanStep, SolvePlan, GND,
+    MAX_WINDINGS, SPARSE_MAX_COST_RATIO, SPARSE_MIN_UNKNOWNS,
+};
 pub use oversample::{Oversampler, Oversampler2x, Oversampler4x};

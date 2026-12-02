@@ -33,6 +33,7 @@
 | **线性元件** | ✅ R / C / **L（含绕线电阻 `rdc`）** / **耦合电感（变压器，2..=4 绕组）**；都不占未知量，DC 退化成 `rdc` | `mna.rs`、`tests/mna.rs`、`tests/generated_inductor.rs`、`tests/generated_transformer.rs` |
 | **MNA 装配器** | ✅ 任意拓扑、5 类器件、牛顿求解；DC 对拍 µV 级、瞬态 mV 级；**固定电源轨 = 理想电压源**（等价性回归） | `crates/rustomp-dsp/tests/mna.rs` |
 | **实时路径** | ✅ `step_fixed` + 固定电位节点 + 自适应牛顿（上限 8、残差 1e-6）+ 大跳变子步进/失败恢复 | `step_fixed`、DEVLOG E57/E95 |
+| **线性求解器** | ✅ 稠密部分主元 + **稀疏符号预分解**（n≥8 且拓扑够稀时自动启用，主元退化回退稠密；实测整机 −8~17%） | `SolvePlan`、DEVLOG E109 |
 | **DC 工作点** | ✅ gmin 步进 + **KCL 残差复检**（不达标换起点重试）+ 诊断字段 | `solve_dc`、`last_dc_resid`、DEVLOG E101 |
 | **过采样** | ✅ **2× / 4× 可切换**（共用多相 FIR），两者上报延迟都是 15 样本 | `Oversampler`、DEVLOG E91 |
 | **分支 / 旁通** | ✅ `Branch<A,B>`（预热 + 交叉淡化）、true-bypass、NaN 熔断 | `branch.rs`、`engine.rs` |
@@ -185,8 +186,8 @@ M0–M3 四个阶段，框架与设计器各发一版（`rustomp v0.1.4` + `rust
 |---|---|---|
 | `sparklin-notch` | L + **电容倍增器**（OP07 反相放大器把 C 放大 1+A 倍），FREQ 电位器扫 f0 | 241 Hz（−48.6 dB）→ 774 Hz（−27.2 dB）；CPU 15.6% 单核 |
 | `sparklin-x10` | 1:10 升压音频变压器（Lp 1 H / Ls 100 H / k 0.9999） | 1 kHz **9.43（+19.5 dB）**，20 Hz 7.54；CPU 7.2% 单核 |
-| `sparklin-valve` | 三级 12AX7 + Big Muff 式单旋钮 tone stack（Koren 三极管模型） | 小信号 GAIN 0.1→1：0.5→3.6×；TONE 在 4 kHz 有 7.8× 摆幅；CPU **39%** 单核（15 未知量、2× 过采样） |
-| `sparklin-tube-boost` | **单级 12AU7 甲类提升**（设计器里画的 tube-boost：Ra=33k / Rk=1k / HT=200 V / 10k 音量电位器） | Vp=96.97 V / Ia=3.12 mA（ngspice 96.94）；LEVEL 12 点 0.82×、全开 8.09×；1 V 输入 THD 3.9%（H2≫H3）；CPU **15.8%** 单核（6 未知量、4× 过采样） |
+| `sparklin-valve` | 三级 12AX7 + Big Muff 式单旋钮 tone stack（Koren 三极管模型） | 小信号 GAIN 0.1→1：0.5→3.6×；TONE 在 4 kHz 有 7.8× 摆幅；CPU **33%** 单核（15 未知量、2× 过采样、稀疏 LU） |
+| `sparklin-tube-boost` | **单级 12AU7 甲类提升**（设计器里画的 tube-boost：Ra=33k / Rk=1k / HT=200 V / 10k 音量电位器） | Vp=96.97 V / Ia=3.12 mA（ngspice 96.94）；LEVEL 12 点 0.82×、全开 8.09×；1 V 输入 THD 3.9%（H2≫H3）；CPU 14.7% 单核（6 未知量、4× 过采样、n<8 走稠密） |
 
 四个插件都已装上本机（AU `Sn02/Sn03`、`Xn02/Xn03`、`Sv02/Sv03`、`Tb02/Tb03`）。
 
@@ -212,7 +213,7 @@ M0–M3 四个阶段，框架与设计器各发一版（`rustomp v0.1.4` + `rust
 | 12AX7 小信号参数 | `gm`=1.67 mA/V、`Rp`=53.7 kΩ、`μ`=90（手册 1.6 / 62.5 k / 100） |
 | 12AX7 共阴级增益（1 kHz） | 60.9× vs ngspice 61.4×（0.7%） |
 | 12AU7 单级工作点 | Vp=96.97 V / Vk=3.122 V（ngspice 96.94 / 3.122） |
-| 电子管插件 CPU | 单级 6 未知量 **15.0%**、三级 15 未知量 39%（均 48 kHz 单核） |
+| 电子管插件 CPU | 单级 6 未知量 **14.7%**、三级 15 未知量 **33%**（均 48 kHz 单核） |
 
 **新增文档**：[`tube-design.md`](tube-design.md) —— 电子管电路的实践要点（隔直拐点、电平预算、
 过采样倍数、CPU 预算、宿主 reset/NaN、12 项验收清单）。这份文档是从
