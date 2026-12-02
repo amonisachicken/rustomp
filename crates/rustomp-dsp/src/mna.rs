@@ -1793,8 +1793,6 @@ impl<const N: usize> Netlist<N> {
     /// 两条路径给出的是**同一个线性系统的解**，差别只在浮点累加顺序（实测与稠密
     /// 的相对差 ≤1e-9，见 `tests/sparse_lu.rs`）。
     fn solve_system(&self, sys: &Mna<N>) -> [f64; N] {
-        #[cfg(debug_assertions)]
-        let _ = self.sparse_enabled;
         if self.sparse_enabled {
             if let Some(plan) = &self.solve_plan {
                 if let Some(v) = sys.solve_planned(plan, self.solve_len()) {
