@@ -6616,6 +6616,44 @@ voltage-source 元件画真实高压。
 
 ---
 
+## E110：macOS 打包器补 `pkg` 与 `.tar.xz`（2026-12-03）
+
+**背景**：`rustomp-mac-plugin` 之前只有 AU/VST3/CLAP + DMG（用户级）。要两条新通道：
+官方安装包 `.pkg`（走系统安装器、装全机）与给 CI/镜像站的分发归档 `.tar.xz`
+（参照 `tube-heater` 的 `<Slug>-<version>-macOS-universal.tar.xz` 命名）。
+
+**实现**（都在 `rustomp-mac-plugin`，全部用 macOS 自带工具，不引第三方打包器）：
+
+| 文件 | 作用 |
+|---|---|
+| `scripts/lib-payload.sh` | 三种分发包**共用**的 payload 收集（读 `build/artifacts-<variant>.txt`、按 `--formats` 过滤）+ 版本/slug 命名 |
+| `scripts/build-pkg.sh` | `pkgbuild`（root 带 `Library/Audio/Plug-Ins/…`，`--install-location /`）→ `productbuild --distribution` → 可选 `productsign` |
+| `scripts/build-tarxz.sh` | `tar -cJf`（`COPYFILE_DISABLE=1` + `--no-xattrs`）+ `shasum -a 256` |
+| `pack.sh` | `--format pkg|tarxz` 接入（和 DMG 一样在所有变体构建完后统一打） |
+| `doctor.sh` | 按请求的格式分别检查 `pkgbuild/productbuild/pkgutil`、`tar/xz/shasum` |
+
+**为什么 pkg 只能装系统级**：`pkgbuild --install-location` 只接受绝对路径，写不进 `$HOME`，
+所以 pkg = `/Library/Audio/Plug-Ins`（要管理员）；DMG/tar.xz 保持用户级（免密码）。
+三种分发包食同一份 payload，避免"三个包内容不一样"。
+
+**两个坑**（都在打包器仓库的 E8 里记了细节）：
+
+1. `productbuild --distribution` 的 XML 形状必须照 `productbuild synthesize` 的输出
+   （默认 `<choice id="default"/>` 留空 + 一个 `visible="false"` 的 choice 装 `pkg-ref`）；
+   塞错位置会**静默**产出 2 KB 空壳 pkg —— 现在用 `pkgutil --expand-full` 逐条比对兜住。
+2. **不能按名字数 bundle**：AUv2 的 `.component` 里嵌着一个 `.clap`（clap-wrapper 设计），
+   6 个 bundle 会数成 8 个。
+
+**实测**（`sparklin-tube-boost`，mono+stereo × AU/VST3/CLAP）：pkg 30 MB（payload 完整、
+`no signature`）、tar.xz **10 MB**（+ `.sha256`、0 个 `._` AppleDouble）；解包后
+`codesign --verify --deep --strict` 通过、`lipo -info` = universal、`au_smoke` 渲染正常。
+
+框架侧文档同步：`ecosystem.md` 契约 B 的格式表、`declarative-build.md` §4.4 与变更记录、
+`status.md` 平台表与待办、`workflows.md`/`manual.md` 的 `--format` 列表。
+打包器自身的决策记作 **M-013**、devlog **E8** 与 `docs/02-architecture.md` §3.2/§3.3。
+
+---
+
 # 4. 技术路线决策（ADR 风格）
 
 ### ADR-001 电路分块策略 ✅ 已定

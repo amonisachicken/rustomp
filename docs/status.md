@@ -54,7 +54,7 @@
 |---|---|---|---|
 | 格式 | AUv2 / VST3 / CLAP | VST3 / CLAP | VST3 / CLAP |
 | 架构 | universal（x86_64 + arm64） | x64 / arm64（各自产物） | x64 / arm64（各自产物） |
-| 安装包 | DMG（用户级）；`pkg` 未做 | MSI（系统级 / 用户级两个包） | tar.gz（`install.sh` + SHA256SUMS） |
+| 安装包 | DMG（用户级）+ **pkg**（系统级，`pkgbuild`/`productbuild`）+ **`.tar.xz`**（`install.sh` + SHA256） | MSI（系统级 / 用户级两个包） | tar.gz（`install.sh` + SHA256SUMS） |
 | 签名 | ad-hoc（未公证） | 未做 Authenticode | 无（发行版包管理器的事） |
 | 打包仓 | `rustomp-mac-plugin v0.1.7` | `rustomp-win-plugin v0.3.0` | `rustomp-linux-plugin v0.1.0` |
 | **standalone**（独立 app） | ✅ universal `.app` + tar.gz（ad-hoc） | ✅ `.exe` + zip（WASAPI；ASIO 为 opt-in feature） | ✅ tar.gz + `.desktop` + `install.sh` |
@@ -127,7 +127,7 @@
       `.design.json` 直读也已支持（导入器侧同样展开）。
 - [ ] 电位器 A/C taper。
 - [ ] 预设与状态管理。
-- [ ] `pkg` 安装包 + Developer ID 签名/公证；Windows Authenticode。
+- [ ] Developer ID 签名/公证（`pkg` 的 `productsign` 入口已就绪）；Windows Authenticode。
 - [ ] Windows / Linux arm64 真机验证。
 - [ ] 设计器 D1（原理图拖拽连线、面板更多控件）。
 - [ ] `--gui` 脚手架与 `panel.rs` 并入 `rustomp-gen`。

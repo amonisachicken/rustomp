@@ -60,7 +60,9 @@ cargo test --workspace
 
    ```bash
    ./scripts/build-all.sh ../my-drive                     # 按平台自动分派
-   ./scripts/build-all.sh ../my-drive --format dmg        # macOS：额外出 DMG
+   ./scripts/build-all.sh ../my-drive --format dmg        # macOS：额外出 DMG（用户级）
+   ./scripts/build-all.sh ../my-drive --format pkg        # macOS：额外出 .pkg（系统级安装器）
+   ./scripts/build-all.sh ../my-drive --format tarxz      # macOS：额外出 .tar.xz + .sha256
    ./scripts/build-all.sh ../my-drive --format msi        # Windows：额外出 MSI
    ./scripts/build-all.sh ../my-drive --format targz      # Linux：额外出 tar.gz
    ```
@@ -116,7 +118,7 @@ cargo run -q -p rustomp-import -- ../my-drive/circuit/netlist/<网表>.cir \
 
 | 平台 | 入口 | 默认安装 | 安装包 |
 |---|---|---|---|
-| macOS | `pack.sh`（`build-all` 自动选中） | `~/Library/Audio/Plug-Ins/` | `--format dmg` → `<Name> Installer.dmg` |
+| macOS | `pack.sh`（`build-all` 自动选中） | `~/Library/Audio/Plug-Ins/` | `--format dmg` → `<Name> Installer.dmg`；`--format pkg` → `<slug>-<ver>-macOS-universal.pkg`（装 `/Library`）；`--format tarxz` → `.tar.xz` + `.sha256` |
 | Windows（MSYS） | 同上 | `%LOCALAPPDATA%\Programs\Common\` | `--format msi` → 系统级 / 用户级两个 MSI |
 | Linux | 同上 | `~/.vst3` / `~/.clap` | `--format targz` → 可复现 tar.gz |
 

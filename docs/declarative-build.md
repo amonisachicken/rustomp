@@ -275,7 +275,7 @@ requires  = ["cmake", "clap-wrapper", "AudioUnitSDK"]
 
 | 平台 | au | vst3 | clap | standalone | 安装包 |
 |---|---|---|---|---|---|
-| **macOS** | ✅（clap-wrapper） | ✅（nih-plug） | ✅（nih-plug） | ✅ universal `.app` + tar.gz（`rustomp-standalone`） | ✅ **DMG**（用户级）；`pkg` ⬜ |
+| **macOS** | ✅（clap-wrapper） | ✅（nih-plug） | ✅（nih-plug） | ✅ universal `.app` + tar.gz（`rustomp-standalone`） | ✅ **DMG**（用户级）+ **pkg**（系统级）+ **`.tar.xz`**（+`SHA256`） |
 | **Windows** | ❌（无 AU） | ✅（`rustomp-win-plugin` v0.3.0） | ✅（同上） | ✅ `.exe` + zip + SHA256SUMS（同上，ASIO 为 opt-in feature） | ✅ **MSI ×2**（系统级 / 用户级） |
 | **Linux** | ❌（无 AU） | ✅（`rustomp-linux-plugin` v0.1.0） | ✅（同上） | ✅ tar.gz + `.desktop` + `install.sh`（同上，Docker 构建） | ✅ **tar.gz**（可复现 + `install.sh`）；deb/flatpak ⬜ |
 | `au3` | ⬜ 需完整 Xcode | — | — | — | — |
@@ -406,7 +406,7 @@ steps:
 | **S2** ✅ | 统一入口：`scripts/build-all.sh` 按平台分派到各 `pack.sh`（未引入 `rustomp pack` 子命令） | 一条命令产出 AU/VST3/CLAP（mac），`--format` 出安装包 |
 | **S3** | Windows / Linux 后端 + CI 矩阵 | **Windows ✅**（v0.3.0：VST3/CLAP + MSI）；**Linux ✅**（v0.1.0：VST3/CLAP + tar.gz）；**三平台 CI ✅**（`sparklin-drive` release workflow，v0.1.9 已发布） |
 | **S4** | `standalone`（三平台） | 双击/命令行能出声 |
-| **S5** | 安装包与签名（DMG ✅ / MSI ✅ / tar.gz ✅ / pkg） | 安装包已三平台可用；签名与公证待做（M4 商业面） |
+| **S5** | 安装包与签名（DMG ✅ / pkg ✅ / MSI ✅ / tar.gz ✅ / tar.xz ✅） | 安装包已三平台可用；签名与公证待做（M4 商业面） |
 
 ---
 
@@ -431,6 +431,7 @@ steps:
 | 2026-10-26 | **S1d 完成 + 平台策略（ADR-015）**：面板声明由 `[ui]` 生成并驱动真实插件（毫米坐标/12 px/mm/旋钮整图旋转/3PDT/LED 活动量/true-bypass）；新增 §4.0 平台策略：本仓库只做 macOS，Windows/Linux 走独立打包工具仓库 |
 | 2026-10-29 | **Windows 打包落地**：`rustomp-win-plugin v0.3.0` 实现契约 B（VST3/CLAP + 两个范围的 MSI，clap-probe + pluginval 自检），**框架与契约零改动**；§4.0/§4.2/§4.4 改为“当前状态”，补 Windows 的平台事实（无 AU、无 standalone、MSI 单包双范围不可行、arm64 只静态校验） |
 | 2026-10-29 | **macOS DMG 安装包**：`rustomp-mac-plugin --format dmg`（Payload + `安装.command` + README，用户级安装）；§4.4 安装包列改为 DMG ✅ |
+| 2026-12-03 | **macOS `pkg` + `.tar.xz`**：`--format pkg`（`pkgbuild`+`productbuild`，装 `/Library`）、`--format tarxz`（`install.sh` + `.sha256`）；三种分发包共用同一份 payload |
 | 2026-10-29 | **Linux 打包落地**：`rustomp-linux-plugin v0.1.0` 实现契约 B（VST3/CLAP + 可复现 tar.gz，clap-probe + pluginval + ELF/ldd 自检）；框架 `build-all.sh` 增加 Linux 分派与 `RUSTOMP_LINUX_PLUGIN`；§4.4 补 Linux 平台事实（无 AU、glibc 基线、`--container`） |
 | 2026-10-29 | **三平台 Release 跑通**：`sparklin-drive v0.1.9` 由 tag 触发 macOS/Windows/Linux 构建并发布（DMG / MSI×2 / tar.gz，未签名 prerelease）；§6 的 CI 矩阵从"目标"变为"已在参考插件落地" |
 | 2026-10-25 | **S1c 完成**：`crates/rustomp-gen`（manifest 校验 + 三份代码 + `--check`）、模板改为无 GUI 外壳、`new-plugin.sh` 自动生成；生成项目可 `cargo build` 并导出 CLAP/VST3 入口。路线表新增 S1d（界面） |

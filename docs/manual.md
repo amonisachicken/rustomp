@@ -766,12 +766,12 @@ cargo run -q -p rustomp-gen -- ../my-drive --check    # 只比对（CI / 构建�
 ### 6.2 打包参数（三平台同形，契约 B）
 
 ```bash
-./pack.sh <plugin_dir> [--variant mono|stereo|dual] [--format au|vst3|clap|dmg|msi|targz] [--no-install]
+./pack.sh <plugin_dir> [--variant mono|stereo|dual] [--format au|vst3|clap|dmg|pkg|tarxz|msi|targz] [--no-install]
 ```
 
 | 平台 | 入口 | 默认格式 | 默认安装到 | 安装包 |
 |---|---|---|---|---|
-| macOS | `rustomp-mac-plugin/pack.sh` | AU + VST3 + CLAP（universal） | `~/Library/Audio/Plug-Ins/` | `--format dmg` → `<Name> Installer.dmg` |
+| macOS | `rustomp-mac-plugin/pack.sh` | AU + VST3 + CLAP（universal） | `~/Library/Audio/Plug-Ins/` | `--format dmg` → `<Name> Installer.dmg`（用户级）／`--format pkg` → `.pkg`（系统级，要密码）／`--format tarxz` → `.tar.xz` + `.sha256` |
 | Windows | `rustomp-win-plugin/pack.sh` | VST3 + CLAP（x64） | `%LOCALAPPDATA%\Programs\Common\` | `--format msi` → 系统级 + 用户级两个 MSI |
 | Linux | `rustomp-linux-plugin/pack.sh` | VST3 + CLAP | `~/.vst3` `~/.clap` | `--format targz` |
 
@@ -1066,7 +1066,7 @@ RUSTOM_DESIGNER_SYMBOLS=../rustomp-circuit-designer/symbols/symbols.json \
 cargo run -q -p rustomp-gen -- $P [--check]
 
 # 打包
-./scripts/build-all.sh $P [--variant mono|stereo] [--format au|vst3|clap|dmg] [--no-install]
+./scripts/build-all.sh $P [--variant mono|stereo] [--format au|vst3|clap|dmg|pkg|tarxz] [--no-install]
 
 # 设计器
 (cd ../rustomp-circuit-designer/backend && cargo run)
